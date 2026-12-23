@@ -1,0 +1,40 @@
+# Local tooling & build outputs
+.dart_tool/
+.idea/
+.vscode/
+.metadata
+*.iml
+*.ipr
+*.iws
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+build/
+coverage/
+doc/api/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Repository-only files not needed by pub.dev consumers
+.github/
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+SECURITY.md
+test/golden/goldens/
+
+# Example generated platform/build files (keep example/lib, example/pubspec.yaml, example/README.md)
+example/.dart_tool/
+example/.idea/
+example/.metadata
+example/*.iml
+example/build/
+example/pubspec.lock
+example/android/
+example/ios/
+example/linux/
+example/macos/
+example/web/
+example/windows/
