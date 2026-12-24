@@ -27,12 +27,13 @@ Use the app bar buttons and overflow menu to exercise every state:
 - **Offline mode** — shows the offline banner and fails sends/pagination.
 - **Slow network** — adds ~1.4 s latency to test loading spinners and
   double-send protection.
-- **Fail next send** — marks the next outgoing message as failed with a
-  48 dp Retry action.
-- **Fail next older-page load** — displays the inline pagination retry header
-  without clearing existing messages.
+- **Fail next send / edit / delete / older-page load / quoted-message fetch** — exercise every safe error boundary and inline retry state.
 - **Simulate incoming message / Malayalam message** — test scroll anchoring
   while scrolled up and the Jump-to-latest badge.
+- **Replies & actions** — swipe a message (mirrored in RTL) to reply, tap the
+  quoted reply to `#42` to test unloaded message fetching via
+  `onRequestMessage`, or long-press / right-click / hover to Copy, Edit,
+  Delete, or run the custom **Log message ID** action.
 - **Load 10,000 messages** — populate 10,000 messages to inspect lazy
   scrolling and frame timings.
 - **Show full error state / Show empty state**.

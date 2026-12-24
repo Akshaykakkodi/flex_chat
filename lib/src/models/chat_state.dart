@@ -29,4 +29,17 @@ enum ChatErrorSource {
 
   /// A custom message or state builder threw during build.
   builder,
+
+  /// The `onEdit` callback threw synchronously or returned a failing future.
+  edit,
+
+  /// The `onDelete` callback threw synchronously or returned a failing future.
+  delete,
+
+  /// The `onRequestMessage` callback threw synchronously or returned a failing
+  /// future.
+  requestMessage,
+
+  /// A custom `ChatMessageAction.onSelected` callback threw or rejected.
+  action,
 }

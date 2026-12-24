@@ -68,7 +68,7 @@ Add `flex_chat` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flex_chat: ^0.1.0
+  flex_chat: ^0.2.0
 ```
 
 Requirements:
@@ -112,6 +112,11 @@ class _ConversationPageState extends State<ConversationPage> {
         onRetry: (message) => repo.retry(message.id),
         onLoadOlder: () => repo.loadOlder(),
         onReload: () => repo.loadInitial(),
+        onRequestMessage: (id) => repo.fetchMessageById(id),
+        onEdit: (message, newText) => repo.edit(message.id, newText),
+        onDelete: (message) => repo.delete(message.id),
+        canEdit: (message) => message.sender.id == widget.userId,
+        canDelete: (message) => message.sender.id == widget.userId,
         onError: (error, stackTrace, source) {
           // Log or report safely to your telemetry service.
         },
@@ -205,11 +210,28 @@ flutter run --profile
 Open the overflow menu, tap **Load 10,000 messages**, and scroll rapidly while
 observing the app bar frame-time readout or Flutter DevTools.
 
-## Out of scope for v1
+## Out of scope for v0.2
 
-Attachments, voice notes, reactions, replies, markdown, AI streaming, calls,
-and backend/storage code are intentionally excluded from v1. `ChatMessage` is
+Attachments, voice notes, reactions, markdown, AI streaming, calls, and
+backend/storage code are intentionally excluded from v0.2. `ChatMessage` is
 designed to be extended for these features without modifying core widgets.
+
+## Replies & message actions (v0.2.0)
+
+- **Swipe to reply:** Mirrors automatically in RTL and ignores drags starting
+  within 24 px of viewport edges so system back gestures always win.
+- **Jump to original:** Tapping a quote scrolls to the original and highlights
+  it. If unloaded, `onRequestMessage(id)` is called with inline loading and
+  unavailable states.
+- **Triggers:** Long press (touch), right-click or hover button (web/desktop),
+  `Shift+F10` / `ContextMenu` key, and screen-reader custom semantics actions.
+- **Permissions:** `Edit` and `Delete` appear only when both their callback and
+  `canEdit` / `canDelete` allow it. Customize or reorder actions using
+  `messageActionsBuilder(message, defaultActions)`.
+- **Editing & deleting:** Editing happens in the composer and restores the
+  earlier draft and reply target on cancel or success (keeps text on error).
+  Deleting asks for confirmation and renders a deleted placeholder once the host
+  updates `isDeleted: true`.
 
 ## Real-device testing checklist
 

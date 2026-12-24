@@ -357,4 +357,118 @@ void main() {
       },
     );
   });
+
+  group('ChatController reply & edit draft state', () {
+    const replyRef = ChatReplyReference(
+      messageId: 'm1',
+      senderName: 'Alice',
+      previewText: 'Original',
+    );
+
+    test('retains replyTo alongside draft without bumping listVersion', () {
+      final controller = ChatController(
+        initialMessages: [msg('m1', text: 'Original')],
+        initialDraft: 'Typing…',
+      );
+      addTearDown(controller.dispose);
+
+      var listChanges = 0;
+      controller.listVersion.addListener(() => listChanges++);
+
+      controller.setReplyTo(replyRef);
+      expect(controller.replyTo, replyRef);
+      expect(controller.draft, 'Typing…');
+      expect(listChanges, 0);
+
+      controller.clearReplyTo();
+      expect(controller.replyTo, isNull);
+      expect(controller.draft, 'Typing…');
+    });
+
+    test(
+      'startEditing saves and restores draft and replyTo on cancel/finish',
+      () {
+        final m1 = msg('m1', text: 'Old message');
+        final m2 = msg('m2', minuteOffset: 1, text: 'Second message');
+        final controller = ChatController(
+          initialMessages: [m1, m2],
+          initialDraft: 'Work in progress',
+          initialReplyTo: replyRef,
+        );
+        addTearDown(controller.dispose);
+
+        controller.startEditing(m1);
+        expect(controller.isEditing, isTrue);
+        expect(controller.editingMessage, m1);
+        expect(controller.draft, 'Old message');
+        expect(controller.replyTo, isNull);
+
+        // Switching edit target preserves the original saved draft + reply.
+        controller.startEditing(m2);
+        expect(controller.editingMessage, m2);
+        expect(controller.draft, 'Second message');
+
+        // Setting replyTo while editing is ignored.
+        controller.setReplyTo(replyRef);
+        expect(controller.replyTo, isNull);
+
+        controller.cancelEditing();
+        expect(controller.isEditing, isFalse);
+        expect(controller.draft, 'Work in progress');
+        expect(controller.replyTo, replyRef);
+
+        controller.startEditing(m1);
+        controller.finishEditing();
+        expect(controller.isEditing, isFalse);
+        expect(controller.draft, 'Work in progress');
+        expect(controller.replyTo, replyRef);
+      },
+    );
+
+    test('auto-cancels editing if target message is deleted or removed', () {
+      final m1 = msg('m1', text: 'Editable');
+      final controller = ChatController(
+        initialMessages: [m1],
+        initialDraft: 'Saved draft',
+        initialReplyTo: replyRef,
+      );
+      addTearDown(controller.dispose);
+
+      controller.startEditing(m1);
+      controller.update(m1.copyWith(isDeleted: true, revision: 1));
+      expect(controller.isEditing, isFalse);
+      expect(controller.draft, 'Saved draft');
+      expect(controller.replyTo, replyRef);
+
+      final m2 = msg('m2', minuteOffset: 1, text: 'Removable');
+      controller.insert(m2);
+      controller.startEditing(m2);
+      controller.remove('m2');
+      expect(controller.isEditing, isFalse);
+      expect(controller.draft, 'Saved draft');
+      expect(controller.replyTo, replyRef);
+    });
+
+    test('ignores startEditing for deleted, system, or disposed states', () {
+      final deleted = msg('d1', text: 'gone').copyWith(isDeleted: true);
+      final system = SystemChatMessage(
+        id: 's1',
+        sender: alice,
+        createdAt: baseTime,
+        text: 'Notice',
+      );
+      final controller = ChatController(initialMessages: [deleted, system]);
+
+      controller.startEditing(deleted);
+      controller.startEditing(system);
+      expect(controller.isEditing, isFalse);
+
+      controller.dispose();
+      controller.setReplyTo(replyRef);
+      controller.clearReplyTo();
+      controller.startEditing(msg('m1'));
+      controller.cancelEditing();
+      expect(controller.isEditing, isFalse);
+    });
+  });
 }

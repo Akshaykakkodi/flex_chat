@@ -55,6 +55,12 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
     this.metaTextStyle,
     this.dateTextStyle,
     this.systemTextStyle,
+    this.replyAccentColor,
+    this.quoteBackgroundColor,
+    this.quoteTextColor,
+    this.highlightBackgroundColor,
+    this.destructiveActionColor,
+    this.deletedTextColor,
   });
 
   /// High-contrast light theme meeting WCAG AA contrast ratios.
@@ -92,6 +98,12 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
       jumpButtonForegroundColor: Color(0xFF1557B0),
       avatarBackgroundColor: Color(0xFFDCE6F5),
       avatarForegroundColor: Color(0xFF123C73),
+      replyAccentColor: Color(0xFF1557B0),
+      quoteBackgroundColor: Color(0xFFEBF0F7),
+      quoteTextColor: Color(0xFF1E293B),
+      highlightBackgroundColor: Color(0x331557B0),
+      destructiveActionColor: Color(0xFFB42318),
+      deletedTextColor: Color(0xFF4A5568),
     );
   }
 
@@ -130,6 +142,12 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
       jumpButtonForegroundColor: Color(0xFF7BB3FF),
       avatarBackgroundColor: Color(0xFF263547),
       avatarForegroundColor: Color(0xFFBFDBFE),
+      replyAccentColor: Color(0xFF7BB3FF),
+      quoteBackgroundColor: Color(0xFF263140),
+      quoteTextColor: Color(0xFFE2E8F0),
+      highlightBackgroundColor: Color(0x407BB3FF),
+      destructiveActionColor: Color(0xFFFDA29B),
+      deletedTextColor: Color(0xFFA3B1C2),
     );
   }
 
@@ -275,6 +293,45 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
   /// Optional override style for system notice pills.
   final TextStyle? systemTextStyle;
 
+  /// Optional accent stripe and icon color used in reply previews and quotes.
+  final Color? replyAccentColor;
+
+  /// Optional background color for quoted reply containers.
+  final Color? quoteBackgroundColor;
+
+  /// Optional text color inside quoted reply containers.
+  final Color? quoteTextColor;
+
+  /// Optional temporary highlight tint shown after jumping to a quoted message.
+  final Color? highlightBackgroundColor;
+
+  /// Optional foreground color for destructive actions such as Delete.
+  final Color? destructiveActionColor;
+
+  /// Optional foreground color for deleted message placeholders.
+  final Color? deletedTextColor;
+
+  /// Effective accent color for reply UI, falling back to [unreadDividerColor].
+  Color get resolvedReplyAccentColor => replyAccentColor ?? unreadDividerColor;
+
+  /// Effective background color for reply quote blocks.
+  Color get resolvedQuoteBackgroundColor =>
+      quoteBackgroundColor ?? dateSeparatorBackgroundColor;
+
+  /// Effective text color for reply quote blocks.
+  Color get resolvedQuoteTextColor => quoteTextColor ?? incomingTextColor;
+
+  /// Effective highlight tint for jump-to-original feedback.
+  Color get resolvedHighlightBackgroundColor =>
+      highlightBackgroundColor ?? unreadDividerColor.withValues(alpha: 0.22);
+
+  /// Effective foreground color for destructive actions.
+  Color get resolvedDestructiveActionColor =>
+      destructiveActionColor ?? statusFailedColor;
+
+  /// Effective text color for deleted message placeholders.
+  Color get resolvedDeletedTextColor => deletedTextColor ?? metaTextColor;
+
   @override
   ChatTheme copyWith({
     Color? backgroundColor,
@@ -321,6 +378,12 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
     TextStyle? metaTextStyle,
     TextStyle? dateTextStyle,
     TextStyle? systemTextStyle,
+    Color? replyAccentColor,
+    Color? quoteBackgroundColor,
+    Color? quoteTextColor,
+    Color? highlightBackgroundColor,
+    Color? destructiveActionColor,
+    Color? deletedTextColor,
   }) {
     return ChatTheme(
       backgroundColor: backgroundColor ?? this.backgroundColor,
@@ -381,6 +444,14 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
       metaTextStyle: metaTextStyle ?? this.metaTextStyle,
       dateTextStyle: dateTextStyle ?? this.dateTextStyle,
       systemTextStyle: systemTextStyle ?? this.systemTextStyle,
+      replyAccentColor: replyAccentColor ?? this.replyAccentColor,
+      quoteBackgroundColor: quoteBackgroundColor ?? this.quoteBackgroundColor,
+      quoteTextColor: quoteTextColor ?? this.quoteTextColor,
+      highlightBackgroundColor:
+          highlightBackgroundColor ?? this.highlightBackgroundColor,
+      destructiveActionColor:
+          destructiveActionColor ?? this.destructiveActionColor,
+      deletedTextColor: deletedTextColor ?? this.deletedTextColor,
     );
   }
 
@@ -554,6 +625,36 @@ class ChatTheme extends ThemeExtension<ChatTheme> {
       systemTextStyle: TextStyle.lerp(
         systemTextStyle,
         other.systemTextStyle,
+        t,
+      ),
+      replyAccentColor: Color.lerp(
+        resolvedReplyAccentColor,
+        other.resolvedReplyAccentColor,
+        t,
+      ),
+      quoteBackgroundColor: Color.lerp(
+        resolvedQuoteBackgroundColor,
+        other.resolvedQuoteBackgroundColor,
+        t,
+      ),
+      quoteTextColor: Color.lerp(
+        resolvedQuoteTextColor,
+        other.resolvedQuoteTextColor,
+        t,
+      ),
+      highlightBackgroundColor: Color.lerp(
+        resolvedHighlightBackgroundColor,
+        other.resolvedHighlightBackgroundColor,
+        t,
+      ),
+      destructiveActionColor: Color.lerp(
+        resolvedDestructiveActionColor,
+        other.resolvedDestructiveActionColor,
+        t,
+      ),
+      deletedTextColor: Color.lerp(
+        resolvedDeletedTextColor,
+        other.resolvedDeletedTextColor,
         t,
       ),
     );

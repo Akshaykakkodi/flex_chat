@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'chat_failure.dart';
 import 'chat_message_status.dart';
+import 'chat_reply_reference.dart';
 import 'chat_user.dart';
 
 /// Base class for all immutable chat messages.
@@ -20,6 +21,10 @@ abstract class ChatMessage {
     this.revision = 0,
     this.updatedAt,
     this.failure,
+    this.replyTo,
+    this.isEdited = false,
+    this.editedAt,
+    this.isDeleted = false,
     this.metadata = const <String, Object?>{},
   }) : assert(id != '', 'ChatMessage.id must not be empty.'),
        assert(revision >= 0, 'ChatMessage.revision must not be negative.');
@@ -49,6 +54,18 @@ abstract class ChatMessage {
   /// [ChatMessageStatus.failed].
   final ChatFailure? failure;
 
+  /// Optional reference to an earlier message being replied to.
+  final ChatReplyReference? replyTo;
+
+  /// Whether this message has been edited after sending.
+  final bool isEdited;
+
+  /// Optional timestamp indicating when this message was last edited.
+  final DateTime? editedAt;
+
+  /// Whether this message has been deleted and should render a placeholder.
+  final bool isDeleted;
+
   /// Optional host-defined immutable metadata payload.
   final Map<String, Object?> metadata;
 
@@ -59,8 +76,8 @@ abstract class ChatMessage {
   /// [SystemChatMessage].
   bool get isGroupable => true;
 
-  /// Plain-text summary used for default accessibility announcements and
-  /// fallback rendering.
+  /// Plain-text summary used for default accessibility announcements, copy,
+  /// and fallback rendering. Returns `null` when [isDeleted] is `true`.
   String? get semanticText => null;
 
   @override
@@ -75,6 +92,10 @@ abstract class ChatMessage {
         other.revision == revision &&
         other.updatedAt == updatedAt &&
         other.failure == failure &&
+        other.replyTo == replyTo &&
+        other.isEdited == isEdited &&
+        other.editedAt == editedAt &&
+        other.isDeleted == isDeleted &&
         mapEquals(other.metadata, metadata);
   }
 
@@ -88,6 +109,10 @@ abstract class ChatMessage {
     revision,
     updatedAt,
     failure,
+    replyTo,
+    isEdited,
+    editedAt,
+    isDeleted,
     Object.hashAllUnordered(
       metadata.entries.map((entry) => Object.hash(entry.key, entry.value)),
     ),
@@ -107,6 +132,10 @@ final class TextChatMessage extends ChatMessage {
     super.revision,
     super.updatedAt,
     super.failure,
+    super.replyTo,
+    super.isEdited,
+    super.editedAt,
+    super.isDeleted,
     super.metadata,
   });
 
@@ -114,12 +143,13 @@ final class TextChatMessage extends ChatMessage {
   final String text;
 
   @override
-  String get semanticText => text;
+  String? get semanticText => isDeleted ? null : text;
 
   /// Returns a copy of this message with the given fields replaced.
   ///
   /// Set [clearFailure] to `true` to remove [failure] (for example when
-  /// retrying a failed message).
+  /// retrying a failed message). Set [clearReplyTo] to `true` to remove
+  /// [replyTo].
   TextChatMessage copyWith({
     String? id,
     ChatUser? sender,
@@ -130,6 +160,11 @@ final class TextChatMessage extends ChatMessage {
     DateTime? updatedAt,
     ChatFailure? failure,
     bool clearFailure = false,
+    ChatReplyReference? replyTo,
+    bool clearReplyTo = false,
+    bool? isEdited,
+    DateTime? editedAt,
+    bool? isDeleted,
     Map<String, Object?>? metadata,
   }) {
     return TextChatMessage(
@@ -141,6 +176,10 @@ final class TextChatMessage extends ChatMessage {
       revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
       failure: clearFailure ? null : (failure ?? this.failure),
+      replyTo: clearReplyTo ? null : (replyTo ?? this.replyTo),
+      isEdited: isEdited ?? this.isEdited,
+      editedAt: editedAt ?? this.editedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       metadata: metadata ?? this.metadata,
     );
   }
@@ -156,7 +195,7 @@ final class TextChatMessage extends ChatMessage {
 
   @override
   String toString() =>
-      'TextChatMessage(id: $id, status: ${status.name}, rev: $revision)';
+      'TextChatMessage(id: $id, status: ${status.name}, rev: $revision, edited: $isEdited, deleted: $isDeleted)';
 }
 
 /// Built-in centered informational notice (such as "Conversation started").
@@ -170,6 +209,7 @@ final class SystemChatMessage extends ChatMessage {
     required this.text,
     super.revision,
     super.updatedAt,
+    super.isDeleted,
     super.metadata,
   }) : super(status: ChatMessageStatus.sent);
 
@@ -180,7 +220,7 @@ final class SystemChatMessage extends ChatMessage {
   bool get isGroupable => false;
 
   @override
-  String get semanticText => text;
+  String? get semanticText => isDeleted ? null : text;
 
   /// Returns a copy of this system message with the given fields replaced.
   SystemChatMessage copyWith({
@@ -190,6 +230,7 @@ final class SystemChatMessage extends ChatMessage {
     String? text,
     int? revision,
     DateTime? updatedAt,
+    bool? isDeleted,
     Map<String, Object?>? metadata,
   }) {
     return SystemChatMessage(
@@ -199,6 +240,7 @@ final class SystemChatMessage extends ChatMessage {
       text: text ?? this.text,
       revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       metadata: metadata ?? this.metadata,
     );
   }

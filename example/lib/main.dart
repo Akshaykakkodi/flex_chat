@@ -11,7 +11,8 @@ void main() {
 }
 
 /// Interactive demo app showcasing `flex_chat` themes, RTL, offline mode,
-/// slow network simulation, failures, pagination, and a 10,000-message mode.
+/// slow network simulation, replies, message actions, edits, deletes, and a
+/// 10,000-message mode.
 class FlexChatExampleApp extends StatefulWidget {
   const FlexChatExampleApp({super.key});
 
@@ -103,8 +104,14 @@ class _FlexChatExampleAppState extends State<FlexChatExampleApp> {
                       _repo.slowNetwork = _slowNetwork;
                     case 'fail_send':
                       _repo.failNextSend = true;
+                    case 'fail_edit':
+                      _repo.failNextEdit = true;
+                    case 'fail_delete':
+                      _repo.failNextDelete = true;
                     case 'fail_page':
                       _repo.failNextPageLoad = true;
+                    case 'fail_quote':
+                      _repo.failNextRequestMessage = true;
                     case 'incoming':
                       _repo.simulateIncoming();
                     case 'incoming_ml':
@@ -135,8 +142,20 @@ class _FlexChatExampleAppState extends State<FlexChatExampleApp> {
                     child: Text('Fail next send'),
                   ),
                   const PopupMenuItem(
+                    value: 'fail_edit',
+                    child: Text('Fail next edit'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'fail_delete',
+                    child: Text('Fail next delete'),
+                  ),
+                  const PopupMenuItem(
                     value: 'fail_page',
                     child: Text('Fail next older-page load'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'fail_quote',
+                    child: Text('Fail next quoted-message fetch'),
                   ),
                   const PopupMenuItem(
                     value: 'incoming',
@@ -169,6 +188,26 @@ class _FlexChatExampleAppState extends State<FlexChatExampleApp> {
             onRetry: _repo.retry,
             onLoadOlder: _repo.loadOlder,
             onReload: _repo.loadInitial,
+            onRequestMessage: _repo.requestMessage,
+            onEdit: _repo.edit,
+            onDelete: _repo.delete,
+            canEdit: (message) => message.sender.id == _me.id,
+            canDelete: (message) => message.sender.id == _me.id,
+            messageActionsBuilder: (message, defaultActions) {
+              return [
+                ...defaultActions,
+                ChatMessageAction(
+                  id: 'log_id',
+                  label: 'Log message ID',
+                  icon: Icons.tag,
+                  onSelected: (context, msg) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(content: Text('Message ID: ${msg.id}')),
+                    );
+                  },
+                ),
+              ];
+            },
             onError: (error, _, source) {
               debugPrint('ChatView caught $source error: $error');
             },

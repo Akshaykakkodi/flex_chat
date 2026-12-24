@@ -10,9 +10,9 @@ storage, and authorization belong to the host application.
 
 If you discover a security issue (for example, unexpected exception leakage,
 unsafe handling of untrusted text/URLs, or denial-of-service in layout or
-controller logic), please report it privately to the repository maintainers via
-GitHub Security Advisories (once the repository URL is configured) rather than
-in a public issue.
+controller logic), please report it privately via
+[GitHub Security Advisories](https://github.com/Akshaykakkodi/flex_chat/security/advisories/new)
+rather than in a public issue.
 
 Please include:
 - Affected package version (`pubspec.yaml`)

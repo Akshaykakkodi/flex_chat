@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/chat_failure.dart';
 import '../models/chat_message.dart';
+import '../models/chat_reply_reference.dart';
 import '../models/chat_state.dart';
 import 'message_order.dart';
 
@@ -29,7 +30,9 @@ class ChatController extends ChangeNotifier {
     this._error,
     this._firstUnreadMessageId,
     String initialDraft = '',
-  }) : _draft = initialDraft {
+    ChatReplyReference? initialReplyTo,
+  }) : _draft = initialDraft,
+       _replyTo = initialReplyTo {
     if (initialMessages.isNotEmpty) {
       _messages.addAll(_dedupeAndSort(initialMessages));
       _rebuildIndex();
@@ -52,6 +55,10 @@ class ChatController extends ChangeNotifier {
   ChatFailure? _loadOlderError;
   String? _firstUnreadMessageId;
   String _draft;
+  ChatReplyReference? _replyTo;
+  ChatMessage? _editingMessage;
+  String _savedDraftBeforeEdit = '';
+  ChatReplyReference? _savedReplyBeforeEdit;
   bool _disposed = false;
 
   /// Read-only list of messages ordered oldest to newest.
@@ -92,6 +99,17 @@ class ChatController extends ChangeNotifier {
 
   /// Current composer draft text retained across rebuilds and resizes.
   String get draft => _draft;
+
+  /// Active reply target retained alongside [draft], or `null` when not
+  /// replying.
+  ChatReplyReference? get replyTo => _replyTo;
+
+  /// Message currently being edited in the composer, or `null` when composing
+  /// a new message.
+  ChatMessage? get editingMessage => _editingMessage;
+
+  /// Whether the composer is currently editing an existing message.
+  bool get isEditing => _editingMessage != null;
 
   /// Looks up a message by its stable unique [id] in O(1) time.
   ChatMessage? byId(String id) {
@@ -167,6 +185,14 @@ class ChatController extends ChangeNotifier {
       _notifyItem(message);
     }
 
+    if (_editingMessage?.id == message.id) {
+      if (message.isDeleted) {
+        _restoreDraftAfterEdit();
+      } else {
+        _editingMessage = message;
+      }
+    }
+
     notifyListeners();
     return true;
   }
@@ -185,6 +211,9 @@ class ChatController extends ChangeNotifier {
 
     if (_firstUnreadMessageId == id) {
       _firstUnreadMessageId = null;
+    }
+    if (_editingMessage?.id == id) {
+      _restoreDraftAfterEdit();
     }
 
     _bumpListVersion();
@@ -298,6 +327,16 @@ class ChatController extends ChangeNotifier {
       _firstUnreadMessageId = null;
     }
 
+    final editingId = _editingMessage?.id;
+    if (editingId != null) {
+      final refreshed = byId(editingId);
+      if (refreshed == null || refreshed.isDeleted) {
+        _restoreDraftAfterEdit();
+      } else {
+        _editingMessage = refreshed;
+      }
+    }
+
     _bumpListVersion();
     notifyListeners();
   }
@@ -364,6 +403,58 @@ class ChatController extends ChangeNotifier {
 
   /// Clears the retained composer draft.
   void clearDraft() => setDraft('');
+
+  /// Sets the active reply target retained alongside [draft].
+  ///
+  /// Ignored while editing an existing message (call [cancelEditing] first).
+  void setReplyTo(ChatReplyReference? reply) {
+    if (_disposed || _editingMessage != null || _replyTo == reply) return;
+    _replyTo = reply;
+    notifyListeners();
+  }
+
+  /// Clears the active reply target.
+  void clearReplyTo() {
+    if (_disposed || _replyTo == null) return;
+    _replyTo = null;
+    notifyListeners();
+  }
+
+  /// Enters edit mode for [message], saving the current [draft] and [replyTo]
+  /// so they are restored when editing is cancelled or completed.
+  ///
+  /// Ignored for deleted messages, system messages, or after [dispose].
+  void startEditing(ChatMessage message) {
+    if (_disposed || message.isDeleted || message is SystemChatMessage) return;
+    if (_editingMessage == null) {
+      _savedDraftBeforeEdit = _draft;
+      _savedReplyBeforeEdit = _replyTo;
+    }
+    _editingMessage = message;
+    _replyTo = null;
+    _draft = message.semanticText ?? '';
+    notifyListeners();
+  }
+
+  /// Exits edit mode and restores the draft and reply target that were active
+  /// before [startEditing] was called.
+  void cancelEditing() {
+    if (_disposed || _editingMessage == null) return;
+    _restoreDraftAfterEdit();
+    notifyListeners();
+  }
+
+  /// Completes edit mode after a successful host edit callback, restoring the
+  /// earlier draft and reply target.
+  void finishEditing() => cancelEditing();
+
+  void _restoreDraftAfterEdit() {
+    _editingMessage = null;
+    _draft = _savedDraftBeforeEdit;
+    _replyTo = _savedReplyBeforeEdit;
+    _savedDraftBeforeEdit = '';
+    _savedReplyBeforeEdit = null;
+  }
 
   @override
   void dispose() {

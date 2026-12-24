@@ -1,11 +1,10 @@
 name: flex_chat
 description: A backend-agnostic Flutter chat UI package with immutable models, accessible delivery states, anchored pagination, and light/dark theming.
-version: 0.1.0
+version: 0.2.0
 
-# TODO: Before publishing to pub.dev, uncomment and set your real repository URLs:
-# homepage: https://github.com/<your-org>/flex_chat
-# repository: https://github.com/<your-org>/flex_chat
-# issue_tracker: https://github.com/<your-org>/flex_chat/issues
+homepage: https://github.com/Akshaykakkodi/flex_chat
+repository: https://github.com/Akshaykakkodi/flex_chat
+issue_tracker: https://github.com/Akshaykakkodi/flex_chat/issues
 
 environment:
   sdk: ^3.14.3

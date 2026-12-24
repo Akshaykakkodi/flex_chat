@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flex_chat/flex_chat.dart';
 
 /// Simulates a backend chat repository with configurable latency, offline mode,
-/// and deterministic failures so every `flex_chat` state can be exercised.
+/// deterministic failures, replies, unloaded-message lookup, edits, and deletes.
 class FakeChatRepository {
   FakeChatRepository({
     required this.controller,
@@ -19,6 +19,9 @@ class FakeChatRepository {
   bool offline = false;
   bool failNextSend = false;
   bool failNextPageLoad = false;
+  bool failNextEdit = false;
+  bool failNextDelete = false;
+  bool failNextRequestMessage = false;
 
   int _oldestLoadedIndex = 0;
   int _nextMessageId = 1000;
@@ -44,11 +47,47 @@ class FakeChatRepository {
     }
 
     _oldestLoadedIndex = 120;
-    final initial = _generateRange(_oldestLoadedIndex, 25);
+    final initial = _generateRange(_oldestLoadedIndex, 22);
+    final now = DateTime.now();
+
+    // Seed an edited message, a deleted message, and a reply to an unloaded
+    // older message (#42) so every 0.2.0 feature is immediately interactive.
+    final editedSample = TextChatMessage(
+      id: 'sample-edited',
+      sender: currentUser,
+      createdAt: now.subtract(const Duration(minutes: 6)),
+      text: 'Updated meeting time to 4:00 PM.',
+      status: ChatMessageStatus.read,
+      isEdited: true,
+      editedAt: now.subtract(const Duration(minutes: 5)),
+      revision: _revisionCounter++,
+    );
+    final deletedSample = TextChatMessage(
+      id: 'sample-deleted',
+      sender: peerUser,
+      createdAt: now.subtract(const Duration(minutes: 4)),
+      text: 'Removed text',
+      isDeleted: true,
+      revision: _revisionCounter++,
+    );
+    final replyToUnloaded = TextChatMessage(
+      id: 'sample-reply-unloaded',
+      sender: currentUser,
+      createdAt: now.subtract(const Duration(minutes: 2)),
+      text: 'Sounds good — tap the quote above to fetch message #42!',
+      status: ChatMessageStatus.delivered,
+      replyTo: const ChatReplyReference(
+        messageId: 'hist-42',
+        senderName: 'Anila Menon',
+        previewText: 'Quick status check for batch #42.',
+      ),
+      revision: _revisionCounter++,
+    );
+
     controller.replaceAll(
-      initial,
+      [...initial, editedSample, deletedSample, replyToUnloaded],
       hasMoreOlder: true,
-      firstUnreadMessageId: initial[initial.length - 3].id,
+      firstUnreadMessageId: editedSample.id,
       updateFirstUnread: true,
     );
     controller.setLoadState(ChatLoadState.ready);
@@ -62,6 +101,7 @@ class FakeChatRepository {
       sender: currentUser,
       createdAt: now,
       text: draft.text,
+      replyTo: draft.replyTo,
       status: ChatMessageStatus.sending,
       revision: _revisionCounter++,
       updatedAt: now,
@@ -86,6 +126,56 @@ class FakeChatRepository {
     }
 
     await _progressDelivery(optimistic);
+  }
+
+  Future<void> edit(ChatMessage message, String newText) async {
+    await Future<void>.delayed(_latency);
+    if (offline || failNextEdit) {
+      failNextEdit = false;
+      throw StateError('Simulated edit failure');
+    }
+    if (message is! TextChatMessage) return;
+    final now = DateTime.now();
+    controller.update(
+      message.copyWith(
+        text: newText,
+        isEdited: true,
+        editedAt: now,
+        revision: _revisionCounter++,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  Future<void> delete(ChatMessage message) async {
+    await Future<void>.delayed(_latency);
+    if (offline || failNextDelete) {
+      failNextDelete = false;
+      throw StateError('Simulated delete failure');
+    }
+    if (message is! TextChatMessage) return;
+    controller.update(
+      message.copyWith(
+        isDeleted: true,
+        revision: _revisionCounter++,
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<ChatMessage?> requestMessage(String messageId) async {
+    await Future<void>.delayed(_latency);
+    if (offline || failNextRequestMessage) {
+      failNextRequestMessage = false;
+      throw StateError('Simulated fetch failure');
+    }
+    if (messageId.startsWith('hist-')) {
+      final index = int.tryParse(messageId.replaceFirst('hist-', ''));
+      if (index != null && index >= 0 && index < 200) {
+        return _generateRange(index, 1).first;
+      }
+    }
+    return null;
   }
 
   Future<void> retry(ChatMessage message) async {

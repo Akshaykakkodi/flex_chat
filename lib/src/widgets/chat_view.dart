@@ -1,14 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/chat_builders.dart';
+import '../config/chat_message_actions.dart';
 import '../config/chat_strings.dart';
 import '../config/chat_theme.dart';
 import '../controller/chat_controller.dart';
 import '../models/chat_draft.dart';
 import '../models/chat_message.dart';
+import '../models/chat_message_action.dart';
+import '../models/chat_reply_reference.dart';
 import '../models/chat_state.dart';
+import 'message_actions_sheet.dart';
 import 'message_composer.dart';
 import 'message_list.dart';
 import 'state_views.dart';
@@ -28,8 +33,16 @@ class ChatView extends StatefulWidget {
     this.onSend,
     this.onRetry,
     this.onLoadOlder,
+    this.onRequestMessage,
+    this.onEdit,
+    this.onDelete,
+    this.canEdit,
+    this.canDelete,
+    this.onCopy,
+    this.messageActionsBuilder,
     this.onError,
     this.onReload,
+    this.enableSwipeToReply = true,
     this.messageBuilders = const <Type, ChatMessageContentBuilder>{},
     this.unknownMessageBuilder,
     this.avatarBuilder,
@@ -65,6 +78,38 @@ class ChatView extends StatefulWidget {
 
   /// Called when the user scrolls near older history to paginate.
   final FutureOr<void> Function()? onLoadOlder;
+
+  /// Optional callback invoked when the user taps a quoted reply whose
+  /// original message is not currently loaded in [controller].
+  final FutureOr<ChatMessage?> Function(String messageId)? onRequestMessage;
+
+  /// Optional callback invoked when the user saves an edited message in the
+  /// composer. Edit is only shown when both [onEdit] is non-null and [canEdit]
+  /// returns `true`.
+  final FutureOr<void> Function(ChatMessage message, String newText)? onEdit;
+
+  /// Optional callback invoked after the user confirms deleting a message.
+  /// Delete is only shown when both [onDelete] is non-null and [canDelete]
+  /// returns `true`.
+  final FutureOr<void> Function(ChatMessage message)? onDelete;
+
+  /// Predicate deciding whether a message may be edited. Defaults to `false`
+  /// when omitted.
+  final bool Function(ChatMessage message)? canEdit;
+
+  /// Predicate deciding whether a message may be deleted. Defaults to `false`
+  /// when omitted.
+  final bool Function(ChatMessage message)? canDelete;
+
+  /// Optional callback notified after message text is copied to the clipboard.
+  final FutureOr<void> Function(ChatMessage message, String text)? onCopy;
+
+  /// Optional customizer letting hosts add, remove, or reorder message actions
+  /// without modifying package code.
+  final ChatMessageActionsBuilder? messageActionsBuilder;
+
+  /// Whether horizontal swipe-to-reply is enabled for eligible messages.
+  final bool enableSwipeToReply;
 
   /// Reports exceptions caught from host callbacks or custom builders.
   final ChatErrorCallback? onError;
@@ -208,6 +253,110 @@ class _ChatViewState extends State<ChatView> {
     }
   }
 
+  List<ChatMessageAction> _actionsFor(ChatMessage message) {
+    return resolveMessageActions(
+      message: message,
+      strings: widget.strings,
+      allowReply: true,
+      onEdit: widget.onEdit,
+      onDelete: widget.onDelete,
+      canEdit: widget.canEdit,
+      canDelete: widget.canDelete,
+      messageActionsBuilder: widget.messageActionsBuilder,
+    );
+  }
+
+  void _openActionsSheet(BuildContext context, ChatMessage message) {
+    final resolvedTheme = widget.theme ?? ChatTheme.of(context);
+    unawaited(
+      showMessageActionsSheet(
+        context: context,
+        controller: widget.controller,
+        messageId: message.id,
+        strings: widget.strings,
+        theme: resolvedTheme,
+        actionsFor: _actionsFor,
+        onActionSelected: (latestMessage, action) =>
+            _executeAction(context, latestMessage, action),
+      ),
+    );
+  }
+
+  Future<void> _executeAction(
+    BuildContext context,
+    ChatMessage message,
+    ChatMessageAction action,
+  ) async {
+    final customHandler = action.onSelected;
+    if (customHandler != null) {
+      try {
+        await customHandler(context, message);
+      } catch (error, stackTrace) {
+        widget.onError?.call(error, stackTrace, ChatErrorSource.action);
+      }
+      return;
+    }
+
+    switch (action.id) {
+      case ChatMessageAction.replyId:
+        final senderName =
+            message.sender.displayName ??
+            (message.sender.id == widget.currentUserId
+                ? widget.strings.youLabel
+                : message.sender.id);
+        widget.controller.setReplyTo(
+          ChatReplyReference(
+            messageId: message.id,
+            senderName: senderName,
+            previewText: message.semanticText ?? '',
+          ),
+        );
+      case ChatMessageAction.copyId:
+        final text = message.semanticText;
+        if (text == null || text.isEmpty) return;
+        try {
+          await Clipboard.setData(ClipboardData(text: text));
+          await widget.onCopy?.call(message, text);
+          if (mounted && context.mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text(widget.strings.copiedLabel)),
+            );
+          }
+        } catch (error, stackTrace) {
+          widget.onError?.call(error, stackTrace, ChatErrorSource.action);
+        }
+      case ChatMessageAction.editId:
+        if (widget.onEdit == null ||
+            !(widget.canEdit?.call(message) ?? false)) {
+          return;
+        }
+        widget.controller.startEditing(message);
+      case ChatMessageAction.deleteId:
+        if (widget.onDelete == null ||
+            !(widget.canDelete?.call(message) ?? false)) {
+          return;
+        }
+        if (!context.mounted) return;
+        final resolvedTheme = widget.theme ?? ChatTheme.of(context);
+        final confirmed = await showDeleteMessageDialog(
+          context: context,
+          strings: widget.strings,
+          theme: resolvedTheme,
+        );
+        if (!confirmed) return;
+        try {
+          await widget.onDelete!(message);
+        } catch (error, stackTrace) {
+          widget.onError?.call(error, stackTrace, ChatErrorSource.delete);
+          if (mounted && context.mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text(widget.strings.deleteError)),
+            );
+          }
+        }
+    }
+  }
+
   Future<void> _handleReload() async {
     final onReload = widget.onReload;
     if (onReload == null) return;
@@ -272,6 +421,12 @@ class _ChatViewState extends State<ChatView> {
       loadOlderThreshold: widget.loadOlderThreshold,
       scrollToBottomSignal: _scrollToBottomSignal,
       onLoadOlder: widget.onLoadOlder,
+      onRequestMessage: widget.onRequestMessage,
+      enableSwipeToReply: widget.enableSwipeToReply,
+      actionsFor: _actionsFor,
+      onOpenActions: (msg) => _openActionsSheet(context, msg),
+      onExecuteAction: (msg, action) =>
+          unawaited(_executeAction(context, msg, action)),
       unreadDividerBuilder: widget.unreadDividerBuilder,
       messageBuilders: widget.messageBuilders,
       unknownMessageBuilder: widget.unknownMessageBuilder,
@@ -337,6 +492,7 @@ class _ChatViewState extends State<ChatView> {
                             controller: widget.controller,
                             strings: widget.strings,
                             onSend: widget.onSend == null ? null : _handleSend,
+                            onEdit: widget.onEdit,
                             onError: widget.onError,
                             enabled: widget.enabled,
                           ),
@@ -345,6 +501,7 @@ class _ChatViewState extends State<ChatView> {
                           controller: widget.controller,
                           strings: widget.strings,
                           onSend: widget.onSend == null ? null : _handleSend,
+                          onEdit: widget.onEdit,
                           onError: widget.onError,
                           enabled: widget.enabled,
                         ),

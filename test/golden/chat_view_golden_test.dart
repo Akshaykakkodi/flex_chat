@@ -227,5 +227,50 @@ void main() {
         height: 640,
       );
     });
+
+    testWidgets('golden replies edit delete $mode', (tester) async {
+      const alice = ChatUser(id: 'alice', displayName: 'Alice Nair');
+      const me = ChatUser(id: 'me', displayName: 'Me');
+      final base = DateTime(2026, 12, 24, 10, 0);
+      final m1 = TextChatMessage(
+        id: 'm1',
+        sender: alice,
+        createdAt: base,
+        text: 'Can we move the review to 4 PM?',
+      );
+      final m2 = TextChatMessage(
+        id: 'm2',
+        sender: me,
+        createdAt: base.add(const Duration(minutes: 1)),
+        text: 'Yes, 4 PM works for me!',
+        status: ChatMessageStatus.read,
+        isEdited: true,
+        editedAt: base.add(const Duration(minutes: 2)),
+        replyTo: const ChatReplyReference(
+          messageId: 'm1',
+          senderName: 'Alice Nair',
+          previewText: 'Can we move the review to 4 PM?',
+        ),
+      );
+      final m3 = TextChatMessage(
+        id: 'm3',
+        sender: alice,
+        createdAt: base.add(const Duration(minutes: 3)),
+        text: 'Removed text',
+        isDeleted: true,
+      );
+      final controller = ChatController(initialMessages: [m1, m2, m3]);
+      controller.startEditing(m2);
+      addTearDown(controller.dispose);
+
+      await _pumpGolden(
+        tester,
+        name: 'state_replies_edit_delete_$mode',
+        controller: controller,
+        isDark: isDark,
+        width: 360,
+        height: 640,
+      );
+    });
   }
 }

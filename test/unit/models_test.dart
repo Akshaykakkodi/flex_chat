@@ -1,5 +1,6 @@
 import 'package:flex_chat/flex_chat.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 final class _TestCustomMessage extends ChatMessage {
   const _TestCustomMessage({
@@ -166,5 +167,72 @@ void main() {
       expect(custom.isGroupable, isFalse);
       expect(custom.semanticText, 'poll:123');
     });
+
+    test('ChatReplyReference supports equality, hashCode, and copyWith', () {
+      const ref = ChatReplyReference(
+        messageId: 'm1',
+        senderName: 'Alice',
+        previewText: 'Original text',
+      );
+      final sameRef = ref.copyWith();
+      final changed = ref.copyWith(previewText: 'Updated preview');
+      expect(ref, equals(sameRef));
+      expect(ref.hashCode, equals(sameRef.hashCode));
+      expect(changed, isNot(equals(ref)));
+      expect(changed.messageId, 'm1');
+    });
+
+    test('ChatMessageAction supports equality and copyWith', () {
+      const action = ChatMessageAction(
+        id: ChatMessageAction.editId,
+        label: 'Edit',
+        icon: Icons.edit,
+      );
+      final copy = action.copyWith(isDestructive: true, enabled: false);
+      expect(copy.id, ChatMessageAction.editId);
+      expect(copy.isDestructive, isTrue);
+      expect(copy.enabled, isFalse);
+      expect(action, isNot(equals(copy)));
+    });
+
+    test(
+      'TextChatMessage handles replyTo, isEdited, editedAt, and isDeleted',
+      () {
+        const ref = ChatReplyReference(
+          messageId: 'm0',
+          senderName: 'Alice',
+          previewText: 'Hi',
+        );
+        final editedAt = time.add(const Duration(minutes: 2));
+        final message = TextChatMessage(
+          id: 'm1',
+          sender: alice,
+          createdAt: time,
+          text: 'Secret text',
+          replyTo: ref,
+        );
+
+        final draft = ChatDraft(text: 'Reply', replyTo: ref);
+        expect(draft.replyTo, ref);
+
+        final edited = message.copyWith(
+          text: 'Edited text',
+          isEdited: true,
+          editedAt: editedAt,
+          revision: 1,
+        );
+        expect(edited.isEdited, isTrue);
+        expect(edited.editedAt, editedAt);
+        expect(edited.replyTo, ref);
+        expect(edited, isNot(equals(message)));
+
+        final cleared = edited.copyWith(clearReplyTo: true);
+        expect(cleared.replyTo, isNull);
+
+        final deleted = edited.copyWith(isDeleted: true, revision: 2);
+        expect(deleted.isDeleted, isTrue);
+        expect(deleted.semanticText, isNull);
+      },
+    );
   });
 }

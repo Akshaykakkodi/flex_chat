@@ -36,6 +36,25 @@ class ChatStrings {
     this.youLabel = 'You',
     this.composerShortcutHint = 'Press Enter to send, Shift+Enter for new line',
     this.dismissLabel = 'Dismiss',
+    this.replyLabel = 'Reply',
+    this.copyLabel = 'Copy',
+    this.editLabel = 'Edit',
+    this.deleteLabel = 'Delete',
+    this.editedLabel = 'Edited',
+    this.deletedMessage = 'This message was deleted',
+    this.replyingToLabel = 'Replying to',
+    this.editingLabel = 'Editing message',
+    this.cancelLabel = 'Cancel',
+    this.deleteConfirmTitle = 'Delete message?',
+    this.deleteConfirmMessage =
+        'This message will be replaced with a deleted notice.',
+    this.originalUnavailable = 'Original message unavailable',
+    this.loadingOriginal = 'Loading original message…',
+    this.copiedLabel = 'Message copied',
+    this.editError = 'Could not edit message. Please try again.',
+    this.deleteError = 'Could not delete message. Please try again.',
+    this.messageActionsLabel = 'Message actions',
+    this.saveEditLabel = 'Save edit',
   });
 
   /// Placeholder hint displayed in the empty message composer.
@@ -122,6 +141,60 @@ class ChatStrings {
   /// Screen-reader label for dismissing inline error banners.
   final String dismissLabel;
 
+  /// Label for the Reply action and swipe hint.
+  final String replyLabel;
+
+  /// Label for the Copy message action.
+  final String copyLabel;
+
+  /// Label for the Edit message action.
+  final String editLabel;
+
+  /// Label for the Delete message action and confirm button.
+  final String deleteLabel;
+
+  /// Subtle indicator shown beside edited messages.
+  final String editedLabel;
+
+  /// Placeholder text shown in place of deleted messages.
+  final String deletedMessage;
+
+  /// Header prefix shown above the composer when replying.
+  final String replyingToLabel;
+
+  /// Header shown above the composer when editing a message.
+  final String editingLabel;
+
+  /// Label and tooltip for cancelling reply, edit, or delete confirmation.
+  final String cancelLabel;
+
+  /// Title shown in the delete confirmation dialog.
+  final String deleteConfirmTitle;
+
+  /// Body copy shown in the delete confirmation dialog.
+  final String deleteConfirmMessage;
+
+  /// Safe message shown when a quoted original message cannot be loaded.
+  final String originalUnavailable;
+
+  /// Label shown while fetching an unloaded quoted original message.
+  final String loadingOriginal;
+
+  /// Safe confirmation announced after copying message text.
+  final String copiedLabel;
+
+  /// Safe message shown when `onEdit` throws or rejects.
+  final String editError;
+
+  /// Safe message shown when `onDelete` throws or rejects.
+  final String deleteError;
+
+  /// Tooltip and screen-reader label for opening message actions.
+  final String messageActionsLabel;
+
+  /// Tooltip and screen-reader label for saving an edited message.
+  final String saveEditLabel;
+
   /// Returns a copy of these strings with selected fields replaced.
   ChatStrings copyWith({
     String? inputHint,
@@ -152,6 +225,24 @@ class ChatStrings {
     String? youLabel,
     String? composerShortcutHint,
     String? dismissLabel,
+    String? replyLabel,
+    String? copyLabel,
+    String? editLabel,
+    String? deleteLabel,
+    String? editedLabel,
+    String? deletedMessage,
+    String? replyingToLabel,
+    String? editingLabel,
+    String? cancelLabel,
+    String? deleteConfirmTitle,
+    String? deleteConfirmMessage,
+    String? originalUnavailable,
+    String? loadingOriginal,
+    String? copiedLabel,
+    String? editError,
+    String? deleteError,
+    String? messageActionsLabel,
+    String? saveEditLabel,
   }) {
     return ChatStrings(
       inputHint: inputHint ?? this.inputHint,
@@ -182,6 +273,24 @@ class ChatStrings {
       youLabel: youLabel ?? this.youLabel,
       composerShortcutHint: composerShortcutHint ?? this.composerShortcutHint,
       dismissLabel: dismissLabel ?? this.dismissLabel,
+      replyLabel: replyLabel ?? this.replyLabel,
+      copyLabel: copyLabel ?? this.copyLabel,
+      editLabel: editLabel ?? this.editLabel,
+      deleteLabel: deleteLabel ?? this.deleteLabel,
+      editedLabel: editedLabel ?? this.editedLabel,
+      deletedMessage: deletedMessage ?? this.deletedMessage,
+      replyingToLabel: replyingToLabel ?? this.replyingToLabel,
+      editingLabel: editingLabel ?? this.editingLabel,
+      cancelLabel: cancelLabel ?? this.cancelLabel,
+      deleteConfirmTitle: deleteConfirmTitle ?? this.deleteConfirmTitle,
+      deleteConfirmMessage: deleteConfirmMessage ?? this.deleteConfirmMessage,
+      originalUnavailable: originalUnavailable ?? this.originalUnavailable,
+      loadingOriginal: loadingOriginal ?? this.loadingOriginal,
+      copiedLabel: copiedLabel ?? this.copiedLabel,
+      editError: editError ?? this.editError,
+      deleteError: deleteError ?? this.deleteError,
+      messageActionsLabel: messageActionsLabel ?? this.messageActionsLabel,
+      saveEditLabel: saveEditLabel ?? this.saveEditLabel,
     );
   }
 }

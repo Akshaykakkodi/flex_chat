@@ -19,6 +19,8 @@ class ChatMessageViewContext {
     required this.showAvatar,
     required this.showTimestamp,
     required this.onRetry,
+    this.onQuoteTap,
+    this.isHighlighted = false,
   });
 
   /// Whether the message was sent by `ChatView.currentUserId`.
@@ -38,6 +40,12 @@ class ChatMessageViewContext {
 
   /// Retry callback bound to this message when its status is `failed`.
   final VoidCallback? onRetry;
+
+  /// Called when the user taps this message's quoted reply reference.
+  final VoidCallback? onQuoteTap;
+
+  /// Whether this message is temporarily highlighted after a jump-to-original.
+  final bool isHighlighted;
 }
 
 /// Builds the inner content of a [ChatMessage] bubble.

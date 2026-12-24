@@ -9,10 +9,14 @@ import '../config/chat_strings.dart';
 import '../config/chat_theme.dart';
 import '../controller/chat_controller.dart';
 import '../models/chat_draft.dart';
+import '../models/chat_message.dart';
+import '../models/chat_reply_reference.dart';
 import '../models/chat_state.dart';
+import 'reply_preview_bar.dart';
 
-/// Multiline message composer with draft retention, double-send protection,
-/// visible focus rings, and Enter-to-send on web and desktop.
+/// Multiline message composer with draft retention, reply/edit preview bars,
+/// double-send protection, visible focus rings, and Enter-to-send on web and
+/// desktop.
 class MessageComposer extends StatefulWidget {
   /// Creates a composer bound to [controller].
   const MessageComposer({
@@ -20,11 +24,13 @@ class MessageComposer extends StatefulWidget {
     required this.controller,
     required this.strings,
     this.onSend,
+    this.onEdit,
     this.onError,
     this.enabled = true,
   });
 
-  /// Controller storing the retained draft across rebuilds and resizes.
+  /// Controller storing the retained draft, reply, and edit state across
+  /// rebuilds and resizes.
   final ChatController controller;
 
   /// Localized copy and accessibility labels.
@@ -33,7 +39,10 @@ class MessageComposer extends StatefulWidget {
   /// Callback invoked with the submitted [ChatDraft].
   final FutureOr<void> Function(ChatDraft draft)? onSend;
 
-  /// Optional error callback when [onSend] throws or rejects.
+  /// Callback invoked when saving edits to an existing message.
+  final FutureOr<void> Function(ChatMessage message, String newText)? onEdit;
+
+  /// Optional error callback when [onSend] or [onEdit] throws or rejects.
   final ChatErrorCallback? onError;
 
   /// Whether input and sending are enabled.
@@ -49,6 +58,8 @@ class _MessageComposerState extends State<MessageComposer> {
   bool _isSyncingFromController = false;
   bool _isSubmitting = false;
   String? _sendError;
+  ChatReplyReference? _lastReplyTo;
+  ChatMessage? _lastEditingMessage;
   int _clientSequence = 0;
 
   bool get _enterSends =>
@@ -59,6 +70,8 @@ class _MessageComposerState extends State<MessageComposer> {
   @override
   void initState() {
     super.initState();
+    _lastReplyTo = widget.controller.replyTo;
+    _lastEditingMessage = widget.controller.editingMessage;
     _textController = TextEditingController(text: widget.controller.draft);
     _textController.addListener(_handleTextChanged);
     _focusNode = FocusNode(onKeyEvent: _handleKeyEvent);
@@ -71,6 +84,8 @@ class _MessageComposerState extends State<MessageComposer> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
+      _lastReplyTo = widget.controller.replyTo;
+      _lastEditingMessage = widget.controller.editingMessage;
       _syncTextFromController();
     }
   }
@@ -97,7 +112,17 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   void _handleControllerChanged() {
+    final replyChanged = widget.controller.replyTo != _lastReplyTo;
+    final editingChanged =
+        widget.controller.editingMessage != _lastEditingMessage;
+    _lastReplyTo = widget.controller.replyTo;
+    _lastEditingMessage = widget.controller.editingMessage;
     _syncTextFromController();
+    if ((replyChanged || editingChanged) && mounted) {
+      setState(() {
+        if (editingChanged) _sendError = null;
+      });
+    }
   }
 
   void _syncTextFromController() {
@@ -146,7 +171,7 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   Future<void> _submit() async {
-    if (!widget.enabled || _isSubmitting || widget.onSend == null) {
+    if (!widget.enabled || _isSubmitting) {
       return;
     }
 
@@ -155,7 +180,41 @@ class _MessageComposerState extends State<MessageComposer> {
       return;
     }
 
-    final draft = ChatDraft(text: text, clientId: _nextClientId());
+    final editingMessage = widget.controller.editingMessage;
+    if (editingMessage != null) {
+      final onEdit = widget.onEdit;
+      if (onEdit == null) return;
+      setState(() {
+        _isSubmitting = true;
+        _sendError = null;
+      });
+      try {
+        await onEdit(editingMessage, text);
+        if (!mounted) return;
+        widget.controller.finishEditing();
+        setState(() {
+          _isSubmitting = false;
+        });
+      } catch (error, stackTrace) {
+        widget.onError?.call(error, stackTrace, ChatErrorSource.edit);
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _sendError = widget.strings.editError;
+        });
+      }
+      return;
+    }
+
+    if (widget.onSend == null) {
+      return;
+    }
+
+    final draft = ChatDraft(
+      text: text,
+      clientId: _nextClientId(),
+      replyTo: widget.controller.replyTo,
+    );
     setState(() {
       _isSubmitting = true;
       _sendError = null;
@@ -168,6 +227,7 @@ class _MessageComposerState extends State<MessageComposer> {
       _textController.clear();
       _isSyncingFromController = false;
       widget.controller.clearDraft();
+      widget.controller.clearReplyTo();
       setState(() {
         _isSubmitting = false;
       });
@@ -185,10 +245,15 @@ class _MessageComposerState extends State<MessageComposer> {
   Widget build(BuildContext context) {
     final theme = ChatTheme.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final editingMessage = widget.controller.editingMessage;
+    final isEditing = editingMessage != null;
+    final actionLabel = isEditing
+        ? widget.strings.saveEditLabel
+        : widget.strings.sendLabel;
     final canSend =
         widget.enabled &&
         !_isSubmitting &&
-        widget.onSend != null &&
+        (isEditing ? widget.onEdit != null : widget.onSend != null) &&
         _textController.text.trim().isNotEmpty;
 
     final border = OutlineInputBorder(
@@ -213,6 +278,23 @@ class _MessageComposerState extends State<MessageComposer> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            if (isEditing)
+              ReplyPreviewBar(
+                title: widget.strings.editingLabel,
+                previewText: editingMessage.semanticText ?? '',
+                icon: Icons.edit_outlined,
+                strings: widget.strings,
+                onCancel: widget.controller.cancelEditing,
+              )
+            else if (widget.controller.replyTo != null)
+              ReplyPreviewBar(
+                title:
+                    '${widget.strings.replyingToLabel} ${widget.controller.replyTo!.senderName}',
+                previewText: widget.controller.replyTo!.previewText,
+                icon: Icons.reply_rounded,
+                strings: widget.strings,
+                onCancel: widget.controller.clearReplyTo,
+              ),
             if (_sendError != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -292,12 +374,12 @@ class _MessageComposerState extends State<MessageComposer> {
                 Semantics(
                   button: true,
                   enabled: canSend,
-                  label: widget.strings.sendLabel,
+                  label: actionLabel,
                   child: SizedBox(
                     width: 48,
                     height: 48,
                     child: Tooltip(
-                      message: widget.strings.sendLabel,
+                      message: actionLabel,
                       child: Material(
                         color: canSend
                             ? theme.sendButtonBackgroundColor
@@ -320,7 +402,9 @@ class _MessageComposerState extends State<MessageComposer> {
                                     ),
                                   )
                                 : Icon(
-                                    Icons.send_rounded,
+                                    isEditing
+                                        ? Icons.check_rounded
+                                        : Icons.send_rounded,
                                     size: 20,
                                     color: canSend
                                         ? theme.sendButtonForegroundColor

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/chat_builders.dart';
@@ -10,9 +11,11 @@ import '../models/chat_message_status.dart';
 import '../models/chat_state.dart';
 import '../models/chat_user.dart';
 import 'message_status_indicator.dart';
+import 'reply_quote.dart';
 
 /// Renders a single chat message row with grouped bubble corners, optional
-/// avatar, selectable text, timestamp, and accessible delivery status.
+/// reply quote, avatar, selectable text, timestamp, and accessible delivery
+/// status.
 class MessageBubble extends StatelessWidget {
   /// Creates a message bubble row.
   const MessageBubble({
@@ -20,6 +23,9 @@ class MessageBubble extends StatelessWidget {
     required this.message,
     required this.viewContext,
     required this.strings,
+    this.replyOriginalListenable,
+    this.isQuoteLoading = false,
+    this.isQuoteUnavailable = false,
     this.messageBuilders = const <Type, ChatMessageContentBuilder>{},
     this.unknownMessageBuilder,
     this.avatarBuilder,
@@ -31,11 +37,20 @@ class MessageBubble extends StatelessWidget {
   /// Immutable message data to render.
   final ChatMessage message;
 
-  /// Grouping, ownership, and retry context for this row.
+  /// Grouping, ownership, highlight, and callback context for this row.
   final ChatMessageViewContext viewContext;
 
   /// Localized string table.
   final ChatStrings strings;
+
+  /// Optional live listenable for the message quoted in `message.replyTo`.
+  final ValueListenable<ChatMessage>? replyOriginalListenable;
+
+  /// Whether the quoted original message is currently being fetched.
+  final bool isQuoteLoading;
+
+  /// Whether the quoted original message is unavailable.
+  final bool isQuoteUnavailable;
 
   /// Type-keyed custom content builders for host-defined `ChatMessage` types.
   final Map<Type, ChatMessageContentBuilder> messageBuilders;
@@ -100,6 +115,7 @@ class MessageBubble extends StatelessWidget {
         : (message.sender.displayName ?? message.sender.id);
     final showMeta =
         viewContext.showTimestamp ||
+        (message.isEdited && !message.isDeleted) ||
         (isMine &&
             (message.status == ChatMessageStatus.failed ||
                 message.status == ChatMessageStatus.sending));
@@ -131,7 +147,7 @@ class MessageBubble extends StatelessWidget {
           timeLabel: timeLabel,
         );
 
-        return Padding(
+        final row = Padding(
           padding: EdgeInsetsDirectional.only(
             start: theme.horizontalPadding,
             end: theme.horizontalPadding,
@@ -181,8 +197,16 @@ class MessageBubble extends StatelessWidget {
                                   strings: strings,
                                   failure: message.failure,
                                   onRetry: viewContext.onRetry,
-                                  timestampWidget: viewContext.showTimestamp
-                                      ? Text(timeLabel, style: metaStyle)
+                                  timestampWidget:
+                                      (viewContext.showTimestamp ||
+                                          (message.isEdited &&
+                                              !message.isDeleted))
+                                      ? Text(
+                                          message.isEdited && !message.isDeleted
+                                              ? '${viewContext.showTimestamp ? '$timeLabel · ' : ''}${strings.editedLabel}'
+                                              : timeLabel,
+                                          style: metaStyle,
+                                        )
                                       : null,
                                 )
                               : Wrap(
@@ -193,6 +217,13 @@ class MessageBubble extends StatelessWidget {
                                   spacing: 6,
                                   runSpacing: 2,
                                   children: <Widget>[
+                                    if (message.isEdited && !message.isDeleted)
+                                      Text(
+                                        strings.editedLabel,
+                                        style: metaStyle?.copyWith(
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                      ),
                                     if (viewContext.showTimestamp)
                                       Text(timeLabel, style: metaStyle),
                                     if (isMine)
@@ -211,6 +242,21 @@ class MessageBubble extends StatelessWidget {
               ),
             ],
           ),
+        );
+
+        final disableAnimations = MediaQuery.disableAnimationsOf(context);
+        final highlightColor = viewContext.isHighlighted
+            ? theme.resolvedHighlightBackgroundColor
+            : Colors.transparent;
+
+        if (disableAnimations) {
+          return ColoredBox(color: highlightColor, child: row);
+        }
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          color: highlightColor,
+          child: row,
         );
       },
     );
@@ -233,6 +279,26 @@ class MessageBubble extends StatelessWidget {
   Widget _defaultBubble(ChatTheme theme, Widget content) {
     final isMine = viewContext.isMine;
     final radius = _bubbleRadius(theme);
+    final reply = message.isDeleted ? null : message.replyTo;
+
+    final body = reply == null
+        ? content
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ReplyQuote(
+                reply: reply,
+                isMine: isMine,
+                strings: strings,
+                originalListenable: replyOriginalListenable,
+                isLoading: isQuoteLoading,
+                isUnavailable: isQuoteUnavailable,
+                onTap: viewContext.onQuoteTap,
+              ),
+              content,
+            ],
+          );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -243,7 +309,7 @@ class MessageBubble extends StatelessWidget {
             ? null
             : Border.all(color: theme.incomingBubbleBorderColor, width: 1),
       ),
-      child: content,
+      child: body,
     );
   }
 
@@ -274,6 +340,24 @@ class MessageBubble extends StatelessWidget {
     ChatTheme theme,
     TextTheme textTheme,
   ) {
+    if (message.isDeleted) {
+      final fgColor = viewContext.isMine
+          ? theme.outgoingTextColor.withValues(alpha: 0.9)
+          : theme.resolvedDeletedTextColor;
+      final style = (theme.messageTextStyle ?? textTheme.bodyMedium)?.copyWith(
+        color: fgColor,
+        fontStyle: FontStyle.italic,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.block, size: 15, color: fgColor),
+          const SizedBox(width: 6),
+          Flexible(child: Text(strings.deletedMessage, style: style)),
+        ],
+      );
+    }
+
     final customBuilder = messageBuilders[message.runtimeType];
     if (customBuilder != null) {
       return _safeBuild(
@@ -292,7 +376,7 @@ class MessageBubble extends StatelessWidget {
         height: 1.38,
       );
 
-      return SelectableText(textMessage.text, style: style);
+      return Text(textMessage.text, style: style);
     }
 
     if (unknownMessageBuilder != null) {
@@ -407,11 +491,18 @@ class MessageBubble extends StatelessWidget {
     required String timeLabel,
   }) {
     final buffer = StringBuffer(senderLabel);
-    final body = message.semanticText;
-    if (body != null && body.isNotEmpty) {
-      buffer.write(': $body');
+    if (message.isDeleted) {
+      buffer.write(': ${strings.deletedMessage}');
+    } else {
+      final body = message.semanticText;
+      if (body != null && body.isNotEmpty) {
+        buffer.write(': $body');
+      }
     }
     buffer.write(', $timeLabel');
+    if (message.isEdited && !message.isDeleted) {
+      buffer.write(', ${strings.editedLabel}');
+    }
     if (viewContext.isMine) {
       final statusLabel = switch (message.status) {
         ChatMessageStatus.sending => strings.statusSending,
